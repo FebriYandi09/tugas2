@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stok Bahan Ajar - SITTA UT</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app" class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <img src="img/logo UT.png" alt="Logo Universitas Terbuka" class="sidebar-logo">
+        <h1 class="brand">SITTA UT</h1>
+      </div>
+      <nav class="menu">
+        <a class="menu-link" href="index.html">Home</a>
+        <a class="menu-link active" href="stok.html">Stok Bahan Ajar</a>
+        <a class="menu-link" href="tracking.html">Tracking DO</a>
+      </nav>
+    </aside>
+
+    <main class="content">
+      <section class="hero-card">
+        <span class="badge">Stok Bahan Ajar</span>
+        <h2>Monitoring Stok Bahan Ajar</h2>
+      </section>
+
+      <div v-if="loading" class="loading">Memuat data bahan ajar...</div>
+      <div v-else-if="loadError" class="error-box" style="margin-top: 20px;">{{ loadError }}</div>
+
+      <template v-else>
+        <section class="summary-card" style="margin-top: 20px;">
+          <h3>Ringkasan</h3>
+          <ul class="summary-list">
+            <li>Total item: <strong>{{ stok.length }}</strong></li>
+            <li>Perlu reorder: <strong>{{ reorderCount }}</strong></li>
+            <li>UT Daerah aktif: <strong>{{ filters.upbjj || 'Semua UT Daerah' }}</strong></li>
+            <li>Kategori aktif: <strong>{{ filters.kategori || 'Semua Kategori' }}</strong></li>
+          </ul>
+        </section>
+
+        <section class="table-card" style="margin-top: 20px;">
+          <h3>Filter dan Sort</h3>
+          <div class="toolbar">
+            <div class="field">
+              <label for="filter-upbjj">UT Daerah</label>
+              <select id="filter-upbjj" v-model="filters.upbjj">
+                <option value="">Semua UT Daerah</option>
+                <option v-for="item in upbjjList" :key="item" :value="item">{{ item }}</option>
+              </select>
+            </div>
+
+            <div class="field" v-if="filters.upbjj">
+              <label for="filter-kategori">Kategori Mata Kuliah</label>
+              <select id="filter-kategori" v-model="filters.kategori">
+                <option value="">Semua Kategori</option>
+                <option v-for="item in kategoriOptions" :key="item" :value="item">{{ item }}</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="filter-reorder">Mode Reorder</label>
+              <select id="filter-reorder" v-model="filters.reorderMode">
+                <option value="">Tampilkan Semua</option>
+                <option value="warning">Qty &lt; Safety</option>
+                <option value="empty">Qty = 0</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="sort-by">Sort Berdasarkan</label>
+              <select id="sort-by" v-model="filters.sortBy">
+                <option value="judul">Judul</option>
+                <option value="qty">Stok</option>
+                <option value="harga">Harga</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="sort-dir">Arah Sort</label>
+              <select id="sort-dir" v-model="filters.sortDir">
+                <option value="asc">Naik</option>
+                <option value="desc">Turun</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="button-row">
+            <button type="button" class="button-secondary" @click="resetFilters">Reset Filter</button>
+          </div>
+        </section>
+
+        <section class="table-card" style="margin-top: 20px;">
+          <h3>Daftar Stok</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Kode / Judul</th>
+                  <th>Kategori</th>
+                  <th>UT Daerah</th>
+                  <th>Lokasi Rak</th>
+                  <th>Qty</th>
+                  <th>Safety</th>
+                  <th>Status</th>
+                  <th>Catatan</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in filteredStock" :key="item.kode">
+                  <td>
+                    <strong>{{ item.kode }}</strong><br>
+                    <span v-text="item.judul"></span>
+                  </td>
+                  <td>{{ item.kategori }}</td>
+                  <td>{{ item.upbjj }}</td>
+                  <td>{{ item.lokasiRak }}</td>
+                  <td>{{ item.qty }}</td>
+                  <td>{{ item.safety }}</td>
+                  <td>
+                    <span class="status" :class="statusClass(item)">
+                      {{ statusIcon(item) }} {{ stockStatus(item) }}
+                    </span>
+                  </td>
+                  <td><span v-html="item.catatanHTML"></span></td>
+                  <td>
+                    <button type="button" class="button-small" @click="startEdit(item)">Edit</button>
+                  </td>
+                </tr>
+                <tr v-if="!filteredStock.length">
+                  <td colspan="9">
+                    <div class="empty-state">Data tidak ditemukan. Filter-nya mungkin lagi galak.</div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="grid-two" style="margin-top: 20px;">
+          <article class="form-card">
+            <h3>Tambah Bahan Ajar</h3>
+            <div v-if="addErrors.length" class="error-box">
+              <div v-for="error in addErrors" :key="error">{{ error }}</div>
+            </div>
+            <div v-if="addSuccess" class="success-box">{{ addSuccess }}</div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label>Kode</label>
+                <input v-model.trim="newItem.kode" type="text" placeholder="Contoh: EKMA9999">
+              </div>
+              <div class="field">
+                <label>Judul</label>
+                <input v-model.trim="newItem.judul" type="text" placeholder="Nama mata kuliah">
+              </div>
+              <div class="field">
+                <label>Kategori</label>
+                <select v-model="newItem.kategori">
+                  <option value="">Pilih kategori</option>
+                  <option v-for="item in kategoriList" :key="item" :value="item">{{ item }}</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>UT Daerah</label>
+                <select v-model="newItem.upbjj">
+                  <option value="">Pilih UT Daerah</option>
+                  <option v-for="item in upbjjList" :key="item" :value="item">{{ item }}</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Lokasi Rak</label>
+                <input v-model.trim="newItem.lokasiRak" type="text" placeholder="Contoh: R5-D1">
+              </div>
+              <div class="field">
+                <label>Harga</label>
+                <input v-model.number="newItem.harga" type="number" min="0" placeholder="0">
+              </div>
+              <div class="field">
+                <label>Qty</label>
+                <input v-model.number="newItem.qty" type="number" min="0" placeholder="0">
+              </div>
+              <div class="field">
+                <label>Safety</label>
+                <input v-model.number="newItem.safety" type="number" min="0" placeholder="0">
+              </div>
+            </div>
+
+            <div class="field" style="margin-top: 12px;">
+              <label>Catatan HTML</label>
+              <textarea v-model.trim="newItem.catatanHTML" placeholder="Contoh: &lt;em&gt;Cetak baru&lt;/em&gt;"></textarea>
+            </div>
+
+            <div class="button-row">
+              <button type="button" class="button-primary" @click="addStock">Tambah Data</button>
+              <button type="button" class="button-secondary" @click="resetNewItem">Reset Form</button>
+            </div>
+          </article>
+
+          <article class="form-card">
+            <h3>Edit Stok</h3>
+            <div v-if="editTarget">
+              <div v-if="editErrors.length" class="error-box">
+                <div v-for="error in editErrors" :key="error">{{ error }}</div>
+              </div>
+              <div v-if="editSuccess" class="success-box">{{ editSuccess }}</div>
+
+              <div class="form-grid">
+                <div class="field">
+                  <label>Kode</label>
+                  <input v-model.trim="editForm.kode" type="text">
+                </div>
+                <div class="field">
+                  <label>Judul</label>
+                  <input v-model.trim="editForm.judul" type="text">
+                </div>
+                <div class="field">
+                  <label>Kategori</label>
+                  <select v-model="editForm.kategori">
+                    <option v-for="item in kategoriList" :key="item" :value="item">{{ item }}</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>UT Daerah</label>
+                  <select v-model="editForm.upbjj">
+                    <option v-for="item in upbjjList" :key="item" :value="item">{{ item }}</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Lokasi Rak</label>
+                  <input v-model.trim="editForm.lokasiRak" type="text">
+                </div>
+                <div class="field">
+                  <label>Harga</label>
+                  <input v-model.number="editForm.harga" type="number" min="0">
+                </div>
+                <div class="field">
+                  <label>Qty</label>
+                  <input v-model.number="editForm.qty" type="number" min="0">
+                </div>
+                <div class="field">
+                  <label>Safety</label>
+                  <input v-model.number="editForm.safety" type="number" min="0">
+                </div>
+              </div>
+
+              <div class="field" style="margin-top: 12px;">
+                <label>Catatan HTML</label>
+                <textarea v-model.trim="editForm.catatanHTML"></textarea>
+              </div>
+
+              <div class="button-row">
+                <button type="button" class="button-primary" @click="updateStock">Simpan Perubahan</button>
+                <button type="button" class="button-secondary" @click="cancelEdit">Batal</button>
+              </div>
+            </div>
+            <div v-else class="empty-state">
+              Pilih tombol edit pada salah satu data stok untuk mulai mengubah data.
+            </div>
+          </article>
+        </section>
+      </template>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>
+  <script src="js/stok-app.js"></script>
+</body>
+</html>
